@@ -32,6 +32,14 @@ locals {
     ? [[]]
     : chunklist(local.cloud_ids_mirror_cidr_ranges, local.cloud_ids_mirror_ranges_per_policy)
   )
+  cloud_ids_alert_ignored_inbound_ports = distinct([for p in split(",", var.cloud_ids_alert_ignored_inbound_ports == null ? "" : var.cloud_ids_alert_ignored_inbound_ports) : trimspace(p) if trimspace(p) != ""])
+  cloud_ids_private_ranges              = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"]
+  # Detections on those ports from outside private address space, as a log filter clause; they are still logged.
+  cloud_ids_alert_inbound_filter = length(local.cloud_ids_alert_ignored_inbound_ports) == 0 ? "" : format(
+    " AND NOT (jsonPayload.destination_port=(%s) AND NOT (%s))",
+    join(" OR ", [for p in local.cloud_ids_alert_ignored_inbound_ports : "\"${p}\""]),
+    join(" OR ", [for r in local.cloud_ids_private_ranges : "ip_in_net(jsonPayload.source_ip_address, \"${r}\")"])
+  )
   cloud_ids_alert_excluded_threat_ids = distinct([for t in split(",", var.cloud_ids_alert_excluded_threat_ids == null ? "" : var.cloud_ids_alert_excluded_threat_ids) : trimspace(t) if trimspace(t) != ""])
   # Signatures excluded from the threat alert, as a log filter clause; they are still logged.
   cloud_ids_alert_exclusion_filter = length(local.cloud_ids_alert_excluded_threat_ids) == 0 ? "" : format(
@@ -131,7 +139,7 @@ resource "google_logging_metric" "cloud_ids_threat" {
 
   project = var.project_id
   name    = "${local.cluster_name}-cloud-ids-threats"
-  filter  = "logName=\"projects/${var.project_id}/logs/ids.googleapis.com%2Fthreat\" AND resource.type=\"ids.googleapis.com/Endpoint\"${local.cloud_ids_alert_severity_filter}${local.cloud_ids_alert_exclusion_filter}"
+  filter  = "logName=\"projects/${var.project_id}/logs/ids.googleapis.com%2Fthreat\" AND resource.type=\"ids.googleapis.com/Endpoint\"${local.cloud_ids_alert_severity_filter}${local.cloud_ids_alert_exclusion_filter}${local.cloud_ids_alert_inbound_filter}"
 
   metric_descriptor {
     metric_kind = "DELTA"

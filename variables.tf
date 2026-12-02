@@ -344,6 +344,17 @@ variable "cloud_ids_alert_min_severity" {
   }
 }
 
+variable "cloud_ids_alert_ignored_inbound_ports" {
+  description = "Comma-separated destination ports, such as the public ingress and tunnel ports, where Cloud IDS detections from outside private address space never trigger the threat alert. Internet scanners hit these ports all day, and the services behind them authenticate every request. Detections from private addresses (traffic from inside the VPC) on these ports, and from anywhere on other ports, still alert. Everything is still logged."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = alltrue([for p in split(",", var.cloud_ids_alert_ignored_inbound_ports) : can(regex("^[0-9]*$", trimspace(p)))])
+    error_message = "cloud_ids_alert_ignored_inbound_ports entries must be numeric ports."
+  }
+}
+
 variable "cloud_ids_alert_excluded_threat_ids" {
   description = "Comma-separated Cloud IDS threat IDs (the threat_id field of the threat log) that never trigger the threat alert, such as internet-wide exploit sprays against software the install doesn't run. They are still logged."
   type        = string
