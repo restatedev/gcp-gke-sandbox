@@ -1,0 +1,29 @@
+# Runs the risk tier engine's tests. The tests need no secrets and no write access, so they run on
+# the PR's own code with a read-only token.
+name: Review governance tests
+
+on:
+  pull_request:
+    paths:
+      - ".github/**"
+  push:
+    branches: [main]
+    paths:
+      - ".github/**"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "24"
+      - name: Test the engine
+        run: node --test .github/review-governance/risk-tier.test.ts
