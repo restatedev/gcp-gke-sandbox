@@ -1,0 +1,120 @@
+name: Risk Tier Approval
+
+# Sorts each PR head into a risk tier and approves tier green as github-actions[bot]. The ruleset's
+# one-approval rule is the gate; this adds no required check. .github/review-governance/README.md.
+#
+# Trust model: every trigger runs this file and the engine from the default branch.
+# pull_request_target takes the workflow from the PR's base, so it is limited to PRs into main.
+# check_run always runs the default branch, and a dispatch from any other ref is skipped. Nothing
+# from the PR is checked out or run: the engine reads the PR through the API as data. A PR from a
+# fork, or by anyone who is not an organization member, is never tier green.
+#
+# The repository variable RISK_TIER_APPROVALS decides the mode:
+#   on       approve tier green heads
+#   off      (default, and any other value) record the tier, approve nothing, and dismiss every
+#            risk tier approval the job sees
+on:
+  check_run:
+    types: [completed]
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+
+permissions: {}
+
+jobs:
+  targets:
+    if: >-
+      (github.event_name != 'check_run' ||
+        (github.event.check_run.name == 'pullfrog' && github.event.check_run.app.slug == 'pullfrog')) &&
+      (github.event_name != 'workflow_dispatch' ||
+        github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      prs: ${{ steps.targets.outputs.prs }}
+    steps:
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "24"
+      - name: Check out the governance engine at this workflow's commit
+        uses: actions/checkout@v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          path: .review-governance
+          sparse-checkout: .github
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Load the governance engine
+        id: runtime
+        run: |
+          mv .review-governance "$RUNNER_TEMP/review-governance"
+          node "$RUNNER_TEMP/review-governance/.github/review-governance/runtime.ts"
+      - name: Find the PRs to evaluate
+        id: targets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENGINE_PATH: ${{ steps.runtime.outputs.path }}
+          INPUT_PR: ${{ inputs.pr }}
+        run: node "$ENGINE_PATH/risk-tier.ts" --targets
+
+  evaluate:
+    needs: targets
+    if: needs.targets.outputs.prs != '' && needs.targets.outputs.prs != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        pr: ${{ fromJSON(needs.targets.outputs.prs) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Approvals and dismissals for one PR never interleave.
+    concurrency:
+      group: pr-approval-${{ matrix.pr }}
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+    steps:
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "24"
+      - name: Check out the governance engine at this workflow's commit
+        uses: actions/checkout@v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          path: .review-governance
+          sparse-checkout: .github
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Load the governance engine
+        id: runtime
+        run: |
+          mv .review-governance "$RUNNER_TEMP/review-governance"
+          node "$RUNNER_TEMP/review-governance/.github/review-governance/runtime.ts"
+      - name: Evaluate the risk tier
+        id: tier
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENGINE_PATH: ${{ steps.runtime.outputs.path }}
+          PR: ${{ matrix.pr }}
+          RISK_TIER_APPROVALS: ${{ vars.RISK_TIER_APPROVALS }}
+          RISK_TIER_OUT: ${{ runner.temp }}/risk-tier
+        run: node "$ENGINE_PATH/risk-tier.ts" --evaluate "$PR"
+      - name: Record the evaluation
+        if: always() && steps.tier.outputs.head != ''
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: risk-tier-pr${{ matrix.pr }}-${{ steps.tier.outputs.head }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/risk-tier/risk-tier.json
+          if-no-files-found: ignore
+          retention-days: 90

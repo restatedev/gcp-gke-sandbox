@@ -1,0 +1,18 @@
+# A PR that changes an owned path is risk tier red: it needs an approval from a code owner other
+# than its author. .github/review-governance/README.md explains the tiers.
+
+# CI, the risk tier workflow and its engine, the approval limits, and this file.
+/.github/ @restatedev/cloud-operations
+
+# Agent instructions that steer Pullfrog's review.
+**/AGENTS.md @restatedev/cloud-operations
+**/CLAUDE.md @restatedev/cloud-operations
+
+# Service accounts and the IAM bindings granted to them and to workload identities.
+/workload_identity.tf @restatedev/cloud-operations
+/gar.tf @restatedev/cloud-operations
+/config_connector.tf @restatedev/cloud-operations
+/cert_manager_issuer.tf @restatedev/cloud-operations
+
+# Cluster exposure: private nodes, the control-plane endpoint and authorized networks.
+/gke.tf @restatedev/cloud-operations

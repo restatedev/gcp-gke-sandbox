@@ -1,0 +1,22 @@
+{
+  "human_approval_paths": [
+    ".github/**",
+    "**/AGENTS.md",
+    "**/CLAUDE.md",
+    "providers.tf",
+    "versions.tf",
+    "kyverno.tf",
+    "values/kyverno.yaml",
+    "linkerd.tf",
+    "secrets_csi.tf",
+    "dns.tf",
+    "google_apis_psc.tf",
+    "storage.tf"
+  ],
+  "max_changed_lines": 400,
+  "line_count_exclusions": [],
+  "dependency_paths": [
+    "versions.tf",
+    "**/.terraform.lock.hcl"
+  ]
+}
